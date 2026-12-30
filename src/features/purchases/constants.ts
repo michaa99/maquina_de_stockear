@@ -1,0 +1,1 @@
+export const ALLOW_PRODUCTS_WITHOUT_BARCODE = false;
