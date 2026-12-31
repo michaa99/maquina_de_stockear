@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Maquina de Stockear",
+  "productName": "MStocker",
   "version": "1.0.0",
   "identifier": "com.michaa99.maquina-de-stockear",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Máquina de Stockear",
+        "title": "MStocker",
         "width": 1280,
         "height": 800,
         "minWidth": 1024,
@@ -33,6 +33,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "createUpdaterArtifacts": false,
     "resources": {
       "../catalogo_off.db": "catalogo/catalogo_off.db"
     },
@@ -53,5 +54,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQzMURBNEMxRURCRDBFMDAKUldRQURyM3R3YVFkUXphbHVUL3p4V1c2SGNMbU1JMVdrZ1ZyeDBqbkFHTTMvUU9kdDVQMnJCOHEK",
+      "endpoints": [
+        "https://github.com/michaa99/maquina_de_stockear/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

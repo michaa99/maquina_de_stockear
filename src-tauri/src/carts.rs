@@ -50,6 +50,15 @@ pub struct CartItemState {
 #[derive(Default)]
 pub struct CartStore(pub Mutex<HashMap<String, Vec<CartItemState>>>);
 
+impl CartStore {
+    pub fn active_items_count(&self) -> usize {
+        self.0
+            .lock()
+            .map(|m| m.values().map(|v| v.len()).sum())
+            .unwrap_or(0)
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CartItemDto {

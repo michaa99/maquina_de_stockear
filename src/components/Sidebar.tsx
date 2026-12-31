@@ -48,9 +48,8 @@ export function Sidebar({
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-slate-900">
-              {businessName || "Máquina de Stockear"}
+              {businessName || "MStocker"}
             </p>
-            <p className="text-xs text-slate-500">Stock &amp; Caja Offline</p>
           </div>
         </div>
       </div>

@@ -8,6 +8,7 @@ pub mod error;
 pub mod finance;
 pub mod hid_scanners;
 pub mod inventory;
+pub mod logging;
 pub mod presentations;
 pub mod products;
 pub mod purchases;
@@ -20,7 +21,7 @@ pub mod util;
 
 use std::path::PathBuf;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 fn dir_has_any_file(dir: &std::path::Path) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -77,9 +78,9 @@ fn resolve_catalog_paths(
     } else if dir_has_any_file(&app_root_imgs) {
         app_root_imgs
     } else {
-        let mut found = None;
         #[cfg(debug_assertions)]
         {
+            let mut found = None;
             for candidate_root in [PathBuf::from("."), PathBuf::from("..")] {
                 let dev_imgs = candidate_root.join("imagenes");
                 if dev_imgs.is_dir() {
@@ -87,8 +88,12 @@ fn resolve_catalog_paths(
                     break;
                 }
             }
+            found.unwrap_or(app_cat_imgs)
         }
-        found.unwrap_or(app_cat_imgs)
+        #[cfg(not(debug_assertions))]
+        {
+            app_cat_imgs
+        }
     };
     if cat_imgs_dir.exists() {
         cat_imgs_dir = util::clean_abs_path(&cat_imgs_dir);
@@ -97,19 +102,33 @@ fn resolve_catalog_paths(
     (cat_db_path, cat_imgs_dir)
 }
 
+#[tauri::command]
+fn confirm_close_app(app: tauri::AppHandle, window: tauri::WebviewWindow) {
+    backup::try_sync_on_exit(&app);
+    let _ = window.destroy();
+}
+
+#[tauri::command]
+fn app_restart(app: tauri::AppHandle) {
+    backup::try_sync_on_exit(&app);
+    app.restart();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let Some(_instance_guard) =
         single_instance::try_acquire("Local\\com.michaa99.maquina-de-stockear.single-instance")
     else {
-        single_instance::focus_existing_window("Máquina de Stockear");
+        single_instance::focus_existing_window("MStocker");
         return;
     };
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let app_data_dir = util::clean_abs_path(&app.path().app_data_dir()?);
+            logging::init(&app_data_dir);
             let app_paths = db::AppPaths::from_app_data_dir(app_data_dir.clone());
             std::fs::create_dir_all(&app_paths.product_images_dir)?;
             std::fs::create_dir_all(app_data_dir.join("catalogo"))?;
@@ -138,16 +157,24 @@ pub fn run() {
 
             let scope = app.asset_protocol_scope();
             if let Err(err) = scope.allow_directory(&app_paths.product_images_dir, true) {
-                eprintln!(
-                    "No se pudo autorizar product_images en asset_protocol_scope ({}): {err}",
-                    app_paths.product_images_dir.display()
+                logging::log_line(
+                    "ERROR",
+                    "setup",
+                    &format!(
+                        "No se pudo autorizar product_images en asset_protocol_scope ({}): {err}",
+                        app_paths.product_images_dir.display()
+                    ),
                 );
             }
             if let Some(ref imgs_dir) = catalog_db.images_dir() {
                 if let Err(err) = scope.allow_directory(imgs_dir, true) {
-                    eprintln!(
-                        "No se pudo autorizar catalogo imagenes en asset_protocol_scope ({}): {err}",
-                        imgs_dir.display()
+                    logging::log_line(
+                        "ERROR",
+                        "setup",
+                        &format!(
+                            "No se pudo autorizar catalogo imagenes en asset_protocol_scope ({}): {err}",
+                            imgs_dir.display()
+                        ),
                     );
                 }
             }
@@ -164,8 +191,20 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
-                backup::try_sync_on_exit(window.app_handle());
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let active_items = window
+                    .app_handle()
+                    .state::<carts::CartStore>()
+                    .active_items_count();
+                if active_items > 0 {
+                    api.prevent_close();
+                    let _ = window.emit(
+                        "app-close-requested",
+                        serde_json::json!({ "activeItems": active_items }),
+                    );
+                } else {
+                    backup::try_sync_on_exit(window.app_handle());
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -196,9 +235,16 @@ pub fn run() {
             // Admin mode
             admin::admin_status,
             admin::admin_set_password,
+            admin::admin_regenerate_recovery_code,
+            admin::admin_reset_password_with_recovery,
             admin::admin_change_password,
             admin::admin_unlock,
             admin::admin_lock,
+            // App lifecycle & diagnostics
+            confirm_close_app,
+            app_restart,
+            logging::log_frontend_error,
+            logging::open_logs_folder,
             // Fase 1: Ingreso de mercaderia + Historial + Productos minimo
             catalog::lookup_barcode,
             catalog::catalog_pick_images_folder,

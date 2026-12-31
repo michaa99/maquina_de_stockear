@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
+  PrinterIcon,
   SparklesIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
@@ -16,6 +17,7 @@ import {
   AlertDialog,
   parseScannerAlertMessage,
 } from "../shared/components/AlertDialog";
+import { requestPrintSaleReceipt } from "../shared/utils/printReceipt";
 import type {
   ActiveCart,
   AppConfigSummary,
@@ -59,6 +61,7 @@ export function HomePage({
   const [successFeedback, setSuccessFeedback] = useState<{
     id: number;
     text: string;
+    saleId?: string;
   } | null>(null);
   const [errorAlert, setErrorAlert] = useState<string | null>(null);
 
@@ -128,8 +131,8 @@ export function HomePage({
     return () => window.clearTimeout(timer);
   }, [successFeedback]);
 
-  function notifySuccess(text: string) {
-    setSuccessFeedback({ id: Date.now(), text });
+  function notifySuccess(text: string, saleId?: string) {
+    setSuccessFeedback({ id: Date.now(), text, saleId });
   }
 
   function notifyError(err: unknown) {
@@ -273,6 +276,7 @@ export function HomePage({
       await refreshAll();
       notifySuccess(
         `Venta registrada por ${formatCents(res.totalCents)} (FEFO aplicado).`,
+        res.saleId,
       );
     } catch (err) {
       notifyError(err);
@@ -362,10 +366,20 @@ export function HomePage({
           <div
             role="status"
             aria-live="polite"
-            className="pointer-events-auto flex max-w-md items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/95 px-3.5 py-2 text-xs font-medium text-emerald-900 shadow-lg backdrop-blur-xs"
+            className="pointer-events-auto flex max-w-xl flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/95 px-3.5 py-2 text-xs font-medium text-emerald-900 shadow-lg backdrop-blur-xs"
           >
             <CheckCircleIcon className="h-4 w-4 shrink-0 text-emerald-600" />
             <span>{successFeedback.text}</span>
+            {successFeedback.saleId && (
+              <button
+                type="button"
+                onClick={() => requestPrintSaleReceipt(successFeedback.saleId!)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+              >
+                <PrinterIcon className="h-3.5 w-3.5" />
+                Imprimir comprobante
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSuccessFeedback(null)}

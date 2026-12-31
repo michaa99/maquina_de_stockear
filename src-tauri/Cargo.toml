@@ -1,7 +1,7 @@
 [package]
 name = "maquina_de_stockear"
 version = "1.0.0"
-description = "Máquina de Stockear — Stock, compras, vencimientos y caja offline"
+description = "MStocker — Gestión de stock, compras, vencimientos y caja offline"
 authors = ["Michael"]
 edition = "2024"
 default-run = "maquina_de_stockear"
@@ -21,6 +21,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite_migration = "2.9.0"

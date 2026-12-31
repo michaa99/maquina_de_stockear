@@ -7,15 +7,24 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { adminApi, type AdminStatusDto } from "../api/adminApi";
+import {
+  adminApi,
+  type AdminSetupResultDto,
+  type AdminStatusDto,
+} from "../api/adminApi";
 
-export type AdminModalMode = "auto" | "change";
+export type AdminModalMode = "auto" | "change" | "recover";
 
 interface AdminContextValue {
   status: AdminStatusDto;
   loading: boolean;
   refreshStatus: () => Promise<AdminStatusDto | null>;
-  setPassword: (newPassword: string) => Promise<AdminStatusDto>;
+  setPassword: (newPassword: string) => Promise<AdminSetupResultDto>;
+  regenerateRecoveryCode: () => Promise<AdminSetupResultDto>;
+  resetPasswordWithRecovery: (
+    recoveryCode: string,
+    newPassword: string,
+  ) => Promise<AdminSetupResultDto>;
   changePassword: (
     currentPassword: string,
     newPassword: string,
@@ -31,6 +40,7 @@ interface AdminContextValue {
 const DEFAULT_STATUS: AdminStatusDto = {
   configured: false,
   unlocked: false,
+  hasRecoveryCode: false,
   remainingMinutes: 0,
   remainingSeconds: 0,
   timeoutMinutes: 10,
@@ -72,10 +82,28 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   }, [status.unlocked, status.lockedOutSeconds, refreshStatus]);
 
   const setPassword = useCallback(async (newPassword: string) => {
-    const next = await adminApi.adminSetPassword(newPassword);
-    setStatus(next);
-    return next;
+    const res = await adminApi.adminSetPassword(newPassword);
+    setStatus(res.status);
+    return res;
   }, []);
+
+  const regenerateRecoveryCode = useCallback(async () => {
+    const res = await adminApi.adminRegenerateRecoveryCode();
+    setStatus(res.status);
+    return res;
+  }, []);
+
+  const resetPasswordWithRecovery = useCallback(
+    async (recoveryCode: string, newPassword: string) => {
+      const res = await adminApi.adminResetPasswordWithRecovery(
+        recoveryCode,
+        newPassword,
+      );
+      setStatus(res.status);
+      return res;
+    },
+    [],
+  );
 
   const changePassword = useCallback(
     async (currentPassword: string, newPassword: string) => {
@@ -119,6 +147,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       loading,
       refreshStatus,
       setPassword,
+      regenerateRecoveryCode,
+      resetPasswordWithRecovery,
       changePassword,
       unlock,
       lock,
@@ -132,6 +162,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       loading,
       refreshStatus,
       setPassword,
+      regenerateRecoveryCode,
+      resetPasswordWithRecovery,
       changePassword,
       unlock,
       lock,

@@ -12,6 +12,7 @@ use crate::util;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettingsDto {
+    pub business_name: Option<String>,
     pub expiry_alert_days: i64,
     pub cost_alert_pct: f64,
     pub low_margin_pct: f64,
@@ -32,6 +33,8 @@ pub struct AppSettingsDto {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateAppSettingsInput {
+    #[serde(default)]
+    pub business_name: Option<String>,
     pub expiry_alert_days: i64,
     pub cost_alert_pct: f64,
     pub low_margin_pct: f64,
@@ -68,6 +71,9 @@ pub fn settings_get_svc(
     app_paths: &AppPaths,
     catalog_db: &CatalogDb,
 ) -> AppResult<AppSettingsDto> {
+    let business_name = read_config_str(conn, "business_name")?
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     let expiry_alert_days = products::get_expiry_alert_days(conn);
     let cost_alert_pct = util::get_cost_alert_pct(conn);
     let low_margin_pct = products::get_low_margin_pct(conn);
@@ -114,6 +120,7 @@ pub fn settings_get_svc(
         .unwrap_or(0);
 
     Ok(AppSettingsDto {
+        business_name,
         expiry_alert_days,
         cost_alert_pct,
         low_margin_pct,
@@ -174,6 +181,21 @@ pub fn settings_update_svc(
             return Err(AppError::admin_required());
         }
         upsert_config(conn, "admin_timeout_min", &timeout.to_string())?;
+    }
+
+    if let Some(raw_name) = input.business_name {
+        let trimmed = raw_name.trim();
+        if trimmed.chars().count() > 80 {
+            return Err(AppError::validation(
+                "El nombre del negocio no puede superar los 80 caracteres.",
+            ));
+        }
+        if trimmed.is_empty() {
+            conn.execute("DELETE FROM app_config WHERE key = 'business_name'", [])
+                .map_err(|e| AppError::db("Error al limpiar nombre del negocio", e))?;
+        } else {
+            upsert_config(conn, "business_name", trimmed)?;
+        }
     }
 
     upsert_config(
@@ -286,6 +308,7 @@ mod tests {
         let cat = CatalogDb::unavailable();
 
         let initial = settings_get_svc(&conn, &paths, &cat).unwrap();
+        assert_eq!(initial.business_name, None);
         assert_eq!(initial.expiry_alert_days, 14);
         assert!(!initial.has_admin_password);
 
@@ -295,6 +318,7 @@ mod tests {
             &paths,
             &cat,
             UpdateAppSettingsInput {
+                business_name: Some("  Almacén Don Pepe  ".into()),
                 expiry_alert_days: 21,
                 cost_alert_pct: 7.5,
                 low_margin_pct: 15.0,
@@ -303,6 +327,7 @@ mod tests {
             false,
         )
         .unwrap();
+        assert_eq!(updated.business_name.as_deref(), Some("Almacén Don Pepe"));
         assert_eq!(updated.expiry_alert_days, 21);
         assert_eq!(updated.cost_alert_pct, 7.5);
         assert_eq!(updated.low_margin_pct, 15.0);
@@ -319,6 +344,7 @@ mod tests {
             &paths,
             &cat,
             UpdateAppSettingsInput {
+                business_name: None,
                 expiry_alert_days: 21,
                 cost_alert_pct: 7.5,
                 low_margin_pct: 15.0,
@@ -329,12 +355,13 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.code, "ADMIN_REQUIRED");
 
-        // Unlocked updates timeout
+        // Unlocked updates timeout and clears business_name with empty string
         let after = settings_update_svc(
             &conn,
             &paths,
             &cat,
             UpdateAppSettingsInput {
+                business_name: Some("   ".into()),
                 expiry_alert_days: 10,
                 cost_alert_pct: 5.0,
                 low_margin_pct: 10.0,
@@ -343,6 +370,7 @@ mod tests {
             true,
         )
         .unwrap();
+        assert_eq!(after.business_name, None);
         assert_eq!(after.admin_timeout_min, 15);
 
         // Invalid range rejected
@@ -351,6 +379,7 @@ mod tests {
             &paths,
             &cat,
             UpdateAppSettingsInput {
+                business_name: None,
                 expiry_alert_days: 0,
                 cost_alert_pct: 5.0,
                 low_margin_pct: 10.0,

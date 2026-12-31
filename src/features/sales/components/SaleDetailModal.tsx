@@ -3,10 +3,12 @@ import {
   ArrowRightIcon,
   ArrowUturnLeftIcon,
   NoSymbolIcon,
+  PrinterIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { formatCents, formatQty } from "../../../api/tauri";
 import { useAdmin } from "../../../shared/context/AdminContext";
+import { requestPrintSaleDetail } from "../../../shared/utils/printReceipt";
 import { formatUtcToLocalDateTime } from "../../inventory/utils/inventoryFormat";
 import { formatBackendError } from "../../purchases/api/purchasesApi";
 import { isoDateToDisplay } from "../../purchases/utils/expiryDate";
@@ -485,13 +487,25 @@ export function SaleDetailModal({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-          >
-            Cerrar
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Cerrar
+            </button>
+            {detail && (
+              <button
+                type="button"
+                onClick={() => requestPrintSaleDetail(detail)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+              >
+                <PrinterIcon className="h-4 w-4" />
+                Imprimir comprobante
+              </button>
+            )}
+          </div>
 
           {detail && detail.status === "COMPLETED" && (
             <div className="flex flex-wrap items-center gap-2">

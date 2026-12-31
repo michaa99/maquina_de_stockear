@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   ArchiveBoxArrowDownIcon,
   LockClosedIcon,
@@ -16,6 +18,8 @@ import { SalesPage } from "./features/sales/pages/SalesPage";
 import { SettingsPage } from "./features/settings/pages/SettingsPage";
 import { HomePage } from "./pages/HomePage";
 import { SectionPlaceholder } from "./pages/SectionPlaceholder";
+import { ConfirmDialog } from "./shared/components/ConfirmDialog";
+import { ReceiptPrintOverlay } from "./shared/components/ReceiptPrintOverlay";
 import { AdminProvider, useAdmin } from "./shared/context/AdminContext";
 import type { AppConfigSummary, NavSection } from "./types/domain";
 
@@ -33,6 +37,9 @@ function AppShell() {
   const [activeSection, setActiveSection] = useState<NavSection>("inicio");
   const [targetProductId, setTargetProductId] = useState<string | null>(null);
   const [pendingDraftCount, setPendingDraftCount] = useState(0);
+  const [pendingCloseItems, setPendingCloseItems] = useState<number | null>(
+    null,
+  );
   const [config, setConfig] = useState<AppConfigSummary>({
     businessName: null,
     expiryAlertDays: 14,
@@ -63,8 +70,24 @@ function AppShell() {
     void refreshPendingDraft();
   }, [loadConfig, refreshPendingDraft]);
 
+  useEffect(() => {
+    const unlisten = listen<{ activeItems: number }>(
+      "app-close-requested",
+      (event) => {
+        setPendingCloseItems(event.payload.activeItems);
+      },
+    );
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
+
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50 text-slate-900">
+    <>
+      <div
+        id="app-shell-root"
+        className="flex h-screen overflow-hidden bg-slate-50 text-slate-900"
+      >
       <Sidebar
         activeSection={activeSection}
         onSelect={setActiveSection}
@@ -193,7 +216,29 @@ function AppShell() {
       </main>
 
       <AdminAuthModal />
-    </div>
+
+      <ConfirmDialog
+        open={pendingCloseItems !== null}
+        variant="warning"
+        confirmTone="danger"
+        title="¿Salir con ventas sin cobrar?"
+        description={
+          pendingCloseItems !== null
+            ? `Hay ${pendingCloseItems} ${pendingCloseItems === 1 ? "producto cargado" : "productos cargados"} en carritos activos. Si cerrás MStocker ahora, esos carritos se perderán.`
+            : ""
+        }
+        cancelLabel="Seguir en MStocker"
+        confirmLabel="Salir igual"
+        onCancel={() => setPendingCloseItems(null)}
+        onConfirm={() => {
+          setPendingCloseItems(null);
+          void invoke("confirm_close_app");
+        }}
+      />
+      </div>
+
+      <ReceiptPrintOverlay businessName={config.businessName} />
+    </>
   );
 }
 

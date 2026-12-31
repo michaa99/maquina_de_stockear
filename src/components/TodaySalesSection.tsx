@@ -3,9 +3,11 @@ import {
   ArrowRightIcon,
   ArrowUturnLeftIcon,
   NoSymbolIcon,
+  PrinterIcon,
 } from "@heroicons/react/24/outline";
 import { formatCents, formatLocalTime, formatQty } from "../api/tauri";
 import { ConfirmDialog } from "../shared/components/ConfirmDialog";
+import { requestPrintSaleReceipt } from "../shared/utils/printReceipt";
 import type { TodaySale } from "../types/domain";
 
 interface TodaySalesSectionProps {
@@ -149,31 +151,42 @@ export function TodaySalesSection({
                       {formatCents(sale.totalCents)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
-                      {!isCancelled && (
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => onOpenReturnModal(sale.id)}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-                          >
-                            <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
-                            Devolución / Cambio
-                          </button>
-
-                          {!sale.hasReturns && (
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => requestPrintSaleReceipt(sale.id)}
+                          title="Imprimir comprobante no fiscal"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          <PrinterIcon className="h-3.5 w-3.5" />
+                          Imprimir
+                        </button>
+                        {!isCancelled && (
+                          <>
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => setConfirmCancelId(sale.id)}
-                              className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
+                              onClick={() => onOpenReturnModal(sale.id)}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                             >
-                              <NoSymbolIcon className="h-3.5 w-3.5" />
-                              Anular
+                              <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
+                              Devolución / Cambio
                             </button>
-                          )}
-                        </div>
-                      )}
+
+                            {!sale.hasReturns && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => setConfirmCancelId(sale.id)}
+                                className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
+                              >
+                                <NoSymbolIcon className="h-3.5 w-3.5" />
+                                Anular
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

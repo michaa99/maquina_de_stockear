@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export interface AppSettingsDto {
+  businessName: string | null;
   expiryAlertDays: number;
   costAlertPct: number;
   lowMarginPct: number;
@@ -19,6 +20,7 @@ export interface AppSettingsDto {
 }
 
 export interface UpdateAppSettingsInput {
+  businessName?: string | null;
   expiryAlertDays: number;
   costAlertPct: number;
   lowMarginPct: number;
@@ -33,6 +35,8 @@ export const settingsApi = {
 
   settingsRenameScanner: (scannerId: string, name: string) =>
     invoke<void>("settings_rename_scanner", { input: { scannerId, name } }),
+
+  openLogsFolder: () => invoke<void>("open_logs_folder"),
 };
 
 export interface BackupTargetStatusDto {

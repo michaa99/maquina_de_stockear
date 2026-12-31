@@ -13,3 +13,35 @@
       Roboto, sans-serif;
   }
 }
+
+@media screen {
+  #sale-receipt-print-root {
+    display: none;
+  }
+}
+
+@media print {
+  @page {
+    margin: 4mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  #app-shell-root {
+    display: none !important;
+  }
+
+  #sale-receipt-print-root {
+    display: block !important;
+    width: 100%;
+    max-width: 80mm;
+    margin: 0 auto;
+    font-family: "Consolas", "Courier New", ui-monospace, monospace;
+    font-size: 11px;
+    line-height: 1.35;
+    color: #000000;
+  }
+}

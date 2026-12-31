@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 import {
   AdjustmentsHorizontalIcon,
+  ArrowDownTrayIcon,
+  ArrowPathIcon,
   CheckCircleIcon,
   CircleStackIcon,
+  DocumentTextIcon,
   LockClosedIcon,
   LockOpenIcon,
   PencilSquareIcon,
@@ -49,13 +55,23 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Alerts form
+  // Business & Alerts form
+  const [businessName, setBusinessName] = useState("");
   const [expiryDays, setExpiryDays] = useState("14");
   const [costAlertPct, setCostAlertPct] = useState("5");
   const [lowMarginPct, setLowMarginPct] = useState("10");
   const [adminTimeoutMin, setAdminTimeoutMin] = useState("10");
   const [savingGeneral, setSavingGeneral] = useState(false);
   const [savingTimeout, setSavingTimeout] = useState(false);
+
+  // App updater state
+  const [appVersion, setAppVersion] = useState<string>("—");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
+  const [updateStatusMsg, setUpdateStatusMsg] = useState<string | null>(null);
+  const [updateErrorMsg, setUpdateErrorMsg] = useState<string | null>(null);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [downloadPct, setDownloadPct] = useState<number | null>(null);
 
   // Scanners management
   const [linkModalOpen, setLinkModalOpen] = useState(false);
@@ -78,6 +94,7 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
       ]);
       setSettings(cfg);
       setScanners(scList);
+      setBusinessName(cfg.businessName ?? "");
       setExpiryDays(String(cfg.expiryAlertDays));
       setCostAlertPct(String(cfg.costAlertPct));
       setLowMarginPct(String(cfg.lowMarginPct));
@@ -91,6 +108,9 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
 
   useEffect(() => {
     void loadAll();
+    getVersion()
+      .then((v) => setAppVersion(v))
+      .catch(() => setAppVersion("1.0.0"));
   }, [loadAll]);
 
   useEffect(() => {
@@ -125,14 +145,16 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
     setSavingGeneral(true);
     try {
       const next = await settingsApi.settingsUpdate({
+        businessName,
         expiryAlertDays: parsedDays,
         costAlertPct: parsedCost,
         lowMarginPct: parsedMargin,
         adminTimeoutMin: null,
       });
       setSettings(next);
+      setBusinessName(next.businessName ?? "");
       await onConfigUpdated();
-      setToast("Parámetros de alertas guardados.");
+      setToast("Datos del negocio y parámetros de alertas guardados.");
     } catch (err) {
       setError(extractError(err));
     } finally {
@@ -263,6 +285,69 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
     }
   }
 
+  async function handleOpenLogs() {
+    setError(null);
+    try {
+      await settingsApi.openLogsFolder();
+    } catch (err) {
+      setError(extractError(err));
+    }
+  }
+
+  async function handleCheckUpdates() {
+    setCheckingUpdate(true);
+    setUpdateStatusMsg(null);
+    setUpdateErrorMsg(null);
+    setAvailableUpdate(null);
+    setDownloadPct(null);
+    try {
+      const update = await check();
+      if (update) {
+        setAvailableUpdate(update);
+      } else {
+        setUpdateStatusMsg("Estás usando la última versión disponible.");
+      }
+    } catch {
+      setUpdateErrorMsg(
+        "No se pudo conectar con GitHub Releases. Verificá tu conexión a internet o si ya hay una versión publicada.",
+      );
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
+
+  async function handleInstallUpdate() {
+    if (!availableUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateErrorMsg(null);
+    setDownloadPct(0);
+    let totalBytes = 0;
+    let downloadedBytes = 0;
+    try {
+      await availableUpdate.downloadAndInstall((event) => {
+        if (event.event === "Started") {
+          totalBytes = event.data.contentLength ?? 0;
+        } else if (event.event === "Progress") {
+          downloadedBytes += event.data.chunkLength;
+          if (totalBytes > 0) {
+            setDownloadPct(
+              Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)),
+            );
+          }
+        } else if (event.event === "Finished") {
+          setDownloadPct(100);
+        }
+      });
+      setToast("Actualización instalada. Reiniciando MStocker...");
+      await invoke("app_restart");
+    } catch (err) {
+      setUpdateErrorMsg(
+        `No se pudo descargar o instalar la actualización: ${extractError(err)}`,
+      );
+      setInstallingUpdate(false);
+    }
+  }
+
   return (
     <div className="flex h-full flex-col overflow-y-auto p-6">
       <div className="mx-auto w-full max-w-6xl space-y-5">
@@ -302,11 +387,33 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
               <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3">
                 <AdjustmentsHorizontalIcon className="h-4 w-4 text-slate-600" />
                 <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-700">
-                  Alertas y parámetros
+                  Negocio y alertas
                 </h2>
               </div>
 
               <div className="flex-1 space-y-4 p-5 text-xs">
+                <div>
+                  <label
+                    htmlFor="cfg-business-name"
+                    className="block font-medium text-slate-700"
+                  >
+                    Nombre del negocio
+                  </label>
+                  <input
+                    id="cfg-business-name"
+                    type="text"
+                    maxLength={80}
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    placeholder="Ej: Almacén Don Pepe (vacío muestra MStocker)"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  />
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    Se muestra en la barra lateral y en los comprobantes
+                    impresos.
+                  </p>
+                </div>
+
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label
@@ -666,6 +773,16 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
                     <p className="break-all font-mono text-[10px] text-slate-500">
                       {settings.dbPath}
                     </p>
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenLogs()}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <DocumentTextIcon className="h-3.5 w-3.5" />
+                        Abrir carpeta de logs
+                      </button>
+                    </div>
                     <div className="border-t border-slate-200 pt-1.5 text-[11px]">
                       <span className="text-slate-600">
                         Catálogo Open Food Facts:{" "}
@@ -733,6 +850,95 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
             onToast={(msg) => setToast(msg)}
             onError={(msg) => setError(msg)}
           />
+
+          {/* Card 5: Actualizaciones */}
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3">
+              <div className="flex items-center gap-2">
+                <ArrowDownTrayIcon className="h-4 w-4 text-slate-700" />
+                <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-700">
+                  Actualizaciones de MStocker
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={checkingUpdate || installingUpdate}
+                onClick={() => void handleCheckUpdates()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <ArrowPathIcon
+                  className={`h-3.5 w-3.5 ${checkingUpdate ? "animate-spin" : ""}`}
+                />
+                {checkingUpdate ? "Buscando..." : "Buscar actualizaciones"}
+              </button>
+            </div>
+
+            <div className="space-y-3 p-5 text-xs">
+              <p className="text-slate-600">
+                Versión instalada:{" "}
+                <strong className="font-mono text-slate-900">
+                  v{appVersion}
+                </strong>
+                . Las actualizaciones se verifican mediante firma digital desde
+                GitHub Releases.
+              </p>
+
+              {updateStatusMsg && (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 font-medium text-emerald-900">
+                  <CheckCircleIcon className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>{updateStatusMsg}</span>
+                </div>
+              )}
+
+              {updateErrorMsg && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 font-medium text-amber-950">
+                  {updateErrorMsg}
+                </div>
+              )}
+
+              {availableUpdate && (
+                <div className="space-y-3 rounded-lg border border-sky-200 bg-sky-50 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">
+                        Nueva versión disponible: v{availableUpdate.version}
+                      </p>
+                      {availableUpdate.body && (
+                        <p className="mt-1 whitespace-pre-line text-[11px] text-slate-700">
+                          {availableUpdate.body}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={installingUpdate}
+                      onClick={() => void handleInstallUpdate()}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      <ArrowDownTrayIcon className="h-4 w-4" />
+                      {installingUpdate
+                        ? "Instalando..."
+                        : "Descargar e instalar"}
+                    </button>
+                  </div>
+
+                  {installingUpdate && downloadPct !== null && (
+                    <div className="space-y-1">
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-sky-200">
+                        <div
+                          className="h-full bg-sky-700 transition-all"
+                          style={{ width: `${downloadPct}%` }}
+                        />
+                      </div>
+                      <p className="text-right text-[11px] font-medium text-sky-900">
+                        {downloadPct}%
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
           </>
         )}
       </div>

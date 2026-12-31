@@ -1323,7 +1323,11 @@ pub fn try_sync_on_exit(app: &tauri::AppHandle) {
     }
 
     if let Err(err) = execute_backup_pass(&db, &app_paths, &state, None, true) {
-        eprintln!("[BACKUP] No se pudo completar el respaldo al cerrar: {err}");
+        crate::logging::log_line(
+            "ERROR",
+            "backup",
+            &format!("No se pudo completar el respaldo al cerrar: {err}"),
+        );
     }
 }
 
@@ -1787,7 +1791,7 @@ pub fn backup_inspect_file_svc(file_path: &Path) -> AppResult<BackupInspectDto> 
         })?;
     if schema_version < 1 {
         return Err(AppError::validation(
-            "Este archivo no corresponde a una base de datos de Máquina de Stockear.",
+            "Este archivo no corresponde a una base de datos de MStocker.",
         ));
     }
     if schema_version > db::LATEST_SCHEMA_VERSION {
@@ -1806,7 +1810,7 @@ pub fn backup_inspect_file_svc(file_path: &Path) -> AppResult<BackupInspectDto> 
             .unwrap_or(0);
         if exists != 1 {
             return Err(AppError::validation(
-                "Este archivo no contiene todas las tablas requeridas de Máquina de Stockear.",
+                "Este archivo no contiene todas las tablas requeridas de MStocker.",
             ));
         }
     }
